@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # reset-demo.sh — return the DinoQuest demo to a clean baseline.
 #
+# Usage:
+#   ./reset-demo.sh            # full reset of io26-keynote-demo (steps 1–4)
+#   ./reset-demo.sh starter    # io26-keynote-demo-starter, deploy-only (steps 2–3)
+#
 # Steps:
 #   1. Close all open GitHub PRs and delete every branch except those in KEEP_BRANCHES.
 #   2. Re-point Artifact Registry tag :latest at the same digest as :original.
@@ -8,9 +12,10 @@
 #   4. Flush RemediationAgent's dedup cache so the next test run isn't suppressed
 #      (POST /flush-dedup; see RemediationAgent/README.md "Resetting dedup").
 #
-# Project is hardcoded to io26-keynote-demo; other values can be overridden via
-# env vars, e.g.:
-#   GITHUB_REPO=other/repo ./reset-demo.sh
+# In `starter` mode only steps 2–3 run: the starter project has no PRs to close
+# and no RemediationAgent service to flush.
+#
+# Other values (REGION, AR_REPO, SERVICE_NAME, etc.) can be overridden via env vars.
 #
 # Set DRY_RUN=1 to print intended commands without executing destructive ones.
 #
@@ -18,14 +23,28 @@
 
 set -euo pipefail
 
+# ── Mode ──────────────────────────────────────────────────────────────────────
+MODE="${1:-full}"
+case "$MODE" in
+  full)
+    PROJECT_ID="io26-keynote-demo"
+    ;;
+  starter)
+    PROJECT_ID="io26-keynote-demo-starter"
+    ;;
+  *)
+    echo "Usage: $0 [full|starter]" >&2
+    exit 1
+    ;;
+esac
+
 # ── Config (override via env) ─────────────────────────────────────────────────
-PROJECT_ID="io26-keynote-demo"   # hardcoded — this script only resets the demo project
 REGION="${REGION:-us-central1}"
 AR_REPO="${AR_REPO:-dinoquest}"
 IMAGE_NAME="${IMAGE_NAME:-app}"
 SERVICE_NAME="${SERVICE_NAME:-dinoquest}"
 REMEDIATION_SERVICE="${REMEDIATION_SERVICE:-remediation-agent}"
-GITHUB_REPO="${GITHUB_REPO:-weimeilin79/dinoquest-io}"
+GITHUB_REPO="${GITHUB_REPO:-weimeilin79/dinoquest}"
 KEEP_BRANCHES=("main" "level_2")
 DRY_RUN="${DRY_RUN:-0}"
 
@@ -205,6 +224,7 @@ deploy_and_clean() {
     --image="${IMAGE_BASE}:latest" \
     --region="$REGION" \
     --project="$PROJECT_ID" \
+    --memory=256Mi \
     --quiet
 
   # Previous canary runs may have left traffic pinned to an old revision; force
@@ -295,6 +315,7 @@ check_auth
 cat <<EOF
 
 DinoQuest demo reset
+  Mode:           $MODE
   Project:        $PROJECT_ID
   Region:         $REGION
   GitHub repo:    $GITHUB_REPO
@@ -306,13 +327,21 @@ DinoQuest demo reset
 EOF
 
 if [[ "$DRY_RUN" != "1" ]]; then
-  confirm "This closes PRs, deletes branches, retags :latest, and deletes Cloud Run revisions. Continue?"
+  if [[ "$MODE" == "starter" ]]; then
+    confirm "This retags :latest and redeploys $SERVICE_NAME in $PROJECT_ID. Continue?"
+  else
+    confirm "This closes PRs, deletes branches, retags :latest, and deletes Cloud Run revisions. Continue?"
+  fi
 fi
 
-github_cleanup
+if [[ "$MODE" != "starter" ]]; then
+  github_cleanup
+fi
 ar_retag
 deploy_and_clean
-flush_dedup
+if [[ "$MODE" != "starter" ]]; then
+  flush_dedup
+fi
 
 echo
 echo "✓ Reset complete."
