@@ -7,7 +7,7 @@ from firebase_admin import firestore
 try:
     firebase_admin.initialize_app(
         options={
-            "projectId": "io26-keynote-demo",
+            "projectId": "io26-keynote-demo-starter",
         }
     )
 except ValueError:
@@ -25,11 +25,23 @@ def add_treats_to_all_users(amount=5):
     count = 0
     for doc in docs:
         user_data = doc.to_dict()
-        user_id = user_data.get("displayName") or user_data.get("email") or doc.id
+        uid = doc.id
+        leaderboard_user_id = user_data.get("displayName") or user_data.get("email") or uid
 
+        # Write to the user's Adventure Log so it shows as the latest game (0 score, N treats).
+        db.collection("users").document(uid).collection("games").add(
+            {
+                "userId": uid,
+                "score": 0,
+                "coinsCollected": amount,
+                "playedAt": firestore.SERVER_TIMESTAMP,
+            }
+        )
+
+        # Also write to the global leaderboard collection.
         db.collection("scores").add(
             {
-                "userId": user_id,
+                "userId": leaderboard_user_id,
                 "coins": amount,
                 "score": 0,
                 "dino_type": "Bonus",

@@ -18,7 +18,7 @@ This skill provides streamlined instructions for modifying Firestore data in Din
 ## Instructions
 
 ### 1. Identify Project Context
-- **Project ID**: `io26-keynote-demo`
+- **Project ID**: `io26-keynote-demo-starter`
 - **Database**: `(default)`
 - **Collections**:
   - `scores`: Stores game records and treats.
